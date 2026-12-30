@@ -40,9 +40,38 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 summary{cursor:pointer;min-height:44px;padding-top:8px}
 body{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 @media(max-width:520px){h1{font-size:1.3rem}.body{padding:10px}#email,#pass,#go,#search,#save{width:100%}.plots{gap:2px}}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom));background-attachment:fixed}
+.scene{position:fixed;left:0;right:0;bottom:0;width:100%;height:55vh;z-index:-1;opacity:.55;pointer-events:none}
+main,.icons{position:relative}
+.bar{align-items:center;background:linear-gradient(90deg,var(--c,var(--pink)),#c9b8ff)}
+.ctl{margin-left:auto;display:flex;gap:3px}
+.ctl b,.ctl button{width:22px;height:22px;min-height:0;padding:0;display:grid;place-items:center;font-weight:400;line-height:1;background:#e9e3ff;color:#241b45;border:2px solid #5a4aa8;border-radius:3px}
+.win{animation:pop .45s steps(6) both}
+.mini .body{display:none}
+.icons{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;max-width:900px;margin:0 auto 14px}
+.icons button{width:76px;background:none;border:0;box-shadow:none;padding:4px;font:14px DotGothic16,monospace}
+.icons span{display:block;font-size:30px}
+.icons button:hover span{animation:bob .6s steps(3) infinite}
+.meter{height:12px;border:2px solid var(--line);margin-bottom:8px}
+.meter div{height:100%;background:var(--pink);transition:width .8s steps(12)}
+.task{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 10px calc(6px + env(safe-area-inset-bottom));background:var(--panel);border-top:3px solid var(--line);font-family:DotGothic16,monospace}
+.heart{position:fixed;bottom:-30px;z-index:-1;color:var(--pink);animation:float linear infinite;pointer-events:none}
+.plot svg{animation:bob 2s steps(2) infinite}
+@keyframes pop{from{opacity:0;transform:scale(.92)}}
+@keyframes bob{50%{transform:translateY(-3px)}}
+@keyframes float{to{transform:translateY(-110vh) rotate(25deg);opacity:0}}
+@media(min-width:860px){main{max-width:1060px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start}main>.win:first-child,#login,#field-win,#archive{grid-column:1/-1}#write{grid-column:1;grid-row:span 2}}
+@media(min-width:1280px){.icons{position:fixed;left:14px;top:20px;flex-direction:column;flex-wrap:nowrap}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.heart{display:none}}
 </style>
 </head>
 <body>
+<svg class="scene" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice" shape-rendering="crispEdges" aria-hidden="true">
+<path fill="#2d2752" d="M0 200V130h30v-20h25v40h30V95h35v55h40v-30h30v40h45V85h30v60h35v-35h30v30h40v-45h30v105z"/>
+<path stroke="#6b5cae" fill="none" d="M340 200V15M320 30h42M325 45h32M0 40Q170 90 325 30M0 75Q190 110 325 45M362 30l38 14"/>
+<path fill="#fff3b0" d="M60 25h10v5h-5v10h5v5H60v-5h-5V30h5z"/></svg>
+<nav class="icons" aria-label="Shortcuts">
+<button data-go="write"><span>📝</span>Write</button><button data-go="field-win"><span>🌷</span>Field</button><button data-go="archive"><span>💌</span>Archive</button><button data-go="stats"><span>💗</span>Us</button></nav>
 <main>
 <section class="win"><div class="bar">our-2027.exe <i>♥♥</i></div>
 <div class="body"><h1>⌛ Mindful &amp; Digital</h1>
@@ -61,16 +90,19 @@ body{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-rig
 <div class="row"><button id="save">Save entry</button><span id="status" role="status"></span></div>
 </div></section>
 
+<section class="win" id="stats"><div class="bar">our-stats <i></i></div><div class="body" id="meters"></div></section>
+
 <section class="win" id="prologue"><div class="bar">Prologue <i>✎</i></div>
 <div class="body"><details><summary>Notes from before 2027</summary><div id="pre"></div></details></div></section>
 
-<section class="win"><div class="bar" style="--c:var(--blue)">Flower field <i>✿</i></div>
+<section class="win" id="field-win"><div class="bar" style="--c:var(--blue)">Flower field <i>✿</i></div>
 <div class="body"><div id="count"></div><div id="legend" class="row"></div><div id="field"></div></div></section>
 
-<section class="win"><div class="bar">Archive <i>♥♥♥</i></div>
+<section class="win" id="archive"><div class="bar">Archive <i>♥♥♥</i></div>
 <div class="body"><div class="row"><input id="search" type="search" placeholder="Search entries" aria-label="Search entries"><button id="export">Download backup</button></div><div id="list" style="margin-top:10px"></div></div></section>
 </div>
 </main>
+<footer class="task"><button data-go="write">♡ START</button><span id="daycount"></span></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -108,7 +140,17 @@ function loadPage(){
   $("status").textContent = draft ? "Unsaved draft restored" : saved ? "Saved page" : "Blank page";
 }
 
+function stats(){
+  const main=entries.filter(e=>e.day>="2027");
+  $("meters").replaceChildren(...people.flatMap(p=>{
+    const n=main.filter(e=>e.author===p.email).length, m=el("div",null,"meter"), fill=el("div");
+    fill.style.width=n/3.65+"%"; m.append(fill);
+    return [el("div",`${p.name}: ${n} /365`),m];
+  }));
+}
+
 function render(){
+  stats();
   $("who").replaceChildren(...people.map(p=>{
     const b=el("button",p.name+"’s pages"); b.setAttribute("aria-pressed",p.email===view);
     b.onclick=()=>{view=p.email; if(!db) me=view; render(); loadPage()}; return b;
@@ -207,6 +249,20 @@ $("go").onclick=async()=>{
   const {error}=await db.auth.signInWithPassword({email:$("email").value,password:$("pass").value});
   if(error) alert(error.message); else start();
 };
+document.querySelectorAll(".bar i").forEach(i=>{
+  const min=el("button","_"), win=i.closest(".win"); min.ariaLabel="Minimise window"; min.setAttribute("aria-expanded","true");
+  min.onclick=()=>min.setAttribute("aria-expanded",!win.classList.toggle("mini"));
+  const box=el("b","□"), x=el("b","×"); box.ariaHidden=x.ariaHidden="true";
+  i.textContent=""; i.className="ctl"; i.append(min,box,x);
+});
+document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{const w=$(b.dataset.go); w.classList.remove("mini"); w.scrollIntoView({behavior:"smooth"})});
+const left=Math.round((new Date().setHours(0,0,0,0)-new Date(2027,0,1))/864e5);
+$("daycount").textContent = left<0 ? `${-left} day${left<-1?"s":""} to 2027 ☾` : left<365 ? `DAY ${left+1} ☾` : "2027 complete ♡";
+for(let n=0;n<10;n++){
+  const s=el("span","♥","heart"); s.ariaHidden="true";
+  s.style.cssText=`left:${n*10+3}%;font-size:${12+n%3*6}px;animation-duration:${14+n%4*4}s;animation-delay:-${n*3}s`;
+  document.body.append(s);
+}
 start();
 </script>
 </body>
