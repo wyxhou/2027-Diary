@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Our 2027 Journal</title>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#17132b;--grid:#251f42;--desk:#1b2237;--panel:#242038;--line:#8f7ed8;--text:#e9e3ff;--soft:#b3a8dd;--pink:#f2a7c8;--blue:#9fd4ea;--gold:#ffd97a}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;color:var(--text);font:16px/1.5 DotGothic16,monospace;background:var(--bg) linear-gradient(var(--grid) 1px,transparent 1px) 0 0/22px 22px;background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px)}
+main{max-width:900px;margin:auto;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.win{background:var(--panel);border:3px solid var(--line);border-radius:10px 10px 4px 4px;box-shadow:5px 5px 0 #0d0a1c;min-width:0}
+.bar{display:flex;justify-content:space-between;gap:8px;padding:5px 10px;background:var(--c,var(--pink));color:#241b45;border-bottom:3px solid var(--line);border-radius:6px 6px 0 0}
+.bar i{font-style:normal;letter-spacing:4px}
+.body{padding:12px;background:var(--desk)}
+h1{margin:0;font-size:1.6rem;font-weight:400}
+button,input,select,textarea{font:inherit;color:var(--text);background:var(--panel);border:2px solid var(--line);border-radius:4px;padding:6px 10px;max-width:100%}
+button{cursor:pointer;box-shadow:inset -2px -2px 0 #0006,inset 2px 2px 0 #fff2}
+button[aria-pressed=true]{background:var(--pink);color:#241b45}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+textarea{width:100%;min-height:220px;resize:vertical;margin:10px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.month{margin:8px 0}
+.plots{display:grid;grid-template-columns:repeat(auto-fill,minmax(24px,1fr));gap:3px}
+.plot{padding:0;height:28px;background:#1d3a35;border:1px solid #3d6b5c;box-shadow:none}
+.plot svg{width:100%;height:100%;display:block}
+.entry{display:block;width:100%;text-align:left;margin-bottom:8px}
+.entry span{display:block;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<section class="win"><div class="bar">our-2027.exe <i>♥♥</i></div>
+<div class="body"><h1>⌛ Mindful &amp; Digital</h1>
+<p>A quiet place to rest your mind, one day at a time.</p>
+<div id="who" class="row"></div></div></section>
+
+<section class="win" id="login" hidden><div class="bar" style="--c:var(--blue)">Log in <i>□×</i></div>
+<div class="body row"><input id="email" type="email" placeholder="Email" aria-label="Email"><input id="pass" type="password" placeholder="Password" aria-label="Password"><button id="go">Log in</button></div></section>
+
+<div id="app" style="display:contents">
+<section class="win" id="write"><div class="bar" style="--c:var(--gold)">Today’s page <i>□×</i></div>
+<div class="body">
+<div class="row"><input id="day" type="date" min="2027-01-01" max="2027-12-31" aria-label="Date">
+<select id="mood" aria-label="Mood"><option>🌸 soft</option><option>☀️ happy</option><option>🌙 sleepy</option><option>🌧️ low</option><option>⚡ busy</option><option>💗 loved</option></select></div>
+<textarea id="text" placeholder="Offload your brain here…" aria-label="Journal entry"></textarea>
+<div class="row"><button id="save">Save entry</button><span id="status" role="status"></span></div>
+</div></section>
+
+<section class="win"><div class="bar" style="--c:var(--blue)">Flower field <i>✿</i></div>
+<div class="body"><div id="count"></div><div id="legend" class="row"></div><div id="field"></div></div></section>
+
+<section class="win"><div class="bar">Archive <i>♥♥♥</i></div>
+<div class="body"><div class="row"><input id="search" type="search" placeholder="Search entries" aria-label="Search entries"><button id="export">Download backup</button></div><div id="list" style="margin-top:10px"></div></div></section>
+</div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Paste your Supabase values here to share entries (see README).
+const SUPABASE_URL = "";
+const SUPABASE_KEY = "";
+
+const $ = id => document.getElementById(id);
+const db = SUPABASE_URL && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+let people = [{email:"me",name:"Me",slot:0},{email:"partner",name:"Partner",slot:1}];
+let me = "me", view = "me", entries = [];
+const store = {
+  get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
+};
+const el = (tag,text,cls) => {const e=document.createElement(tag); if(text!=null)e.textContent=text; if(cls)e.className=cls; return e};
+const find = (d,a) => entries.find(e=>e.day===d && e.author===a);
+const person = a => people.find(p=>p.email===a) || {name:a,slot:0};
+const draftKey = () => "draft:"+view+":"+$("day").value;
+
+function flower(c){
+  return `<svg viewBox="0 0 8 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#7ccf8a" d="M3 6h2v4H3zM1 8h2v1H1z"/><path fill="${c}" d="M3 0h2v2H3zM1 2h2v2H1zM5 2h2v2H5zM3 4h2v2H3z"/><path fill="#fff3b0" d="M3 2h2v2H3z"/></svg>`;
+}
+const colors = ["#f2a7c8","#9fd4ea","#ffd97a"];
+
+function loadPage(){
+  const d=$("day").value, saved=find(d,view), draft=view===me?store.get(draftKey()):null;
+  $("text").value = draft?.body ?? saved?.body ?? "";
+  $("mood").value = draft?.mood ?? saved?.mood ?? "🌸 soft";
+  const mine = view===me;
+  $("text").readOnly=!mine; $("mood").disabled=!mine; $("save").hidden=!mine;
+  $("status").textContent = draft ? "Unsaved draft restored" : saved ? "Saved page" : "Blank page";
+}
+
+function render(){
+  $("who").replaceChildren(...people.map(p=>{
+    const b=el("button",p.name+"’s pages"); b.setAttribute("aria-pressed",p.email===view);
+    b.onclick=()=>{view=p.email; if(!db) me=view; render(); loadPage()}; return b;
+  }));
+  $("legend").textContent = `Pink: ${people[0].name}. Blue: ${people[1]?.name ?? "partner"}. Gold: both.`;
+  const days = new Set(entries.map(e=>e.day));
+  $("count").textContent = `${days.size} of 365 days have bloomed`;
+  $("field").replaceChildren(...Array.from({length:12},(_,m)=>{
+    const box=el("div",null,"month"), plots=el("div",null,"plots");
+    box.append(el("div",new Date(2027,m,1).toLocaleString("en",{month:"long"})),plots);
+    for(let n=1;n<=new Date(2027,m+1,0).getDate();n++){
+      const d=`2027-${String(m+1).padStart(2,"0")}-${String(n).padStart(2,"0")}`;
+      const got=entries.filter(e=>e.day===d), b=el("button",null,"plot");
+      if(got.length) b.innerHTML=flower(colors[got.length>1?2:person(got[0].author).slot]);
+      b.title=b.ariaLabel=d+(got.length?", filled":", empty");
+      b.onclick=()=>open(d, got.find(e=>e.author===view)||!got.length ? view : got[0].author);
+      plots.append(b);
+    }
+    return box;
+  }));
+  const q=$("search").value.toLowerCase();
+  const rows=entries.filter(e=>e.body.toLowerCase().includes(q)).sort((a,b)=>b.day.localeCompare(a.day));
+  $("list").replaceChildren(...rows.map(e=>{
+    const b=el("button",`${e.day}  ${e.mood}  ${person(e.author).name}`,"entry");
+    b.append(el("span",e.body)); b.onclick=()=>open(e.day,e.author); return b;
+  }));
+  if(!rows.length) $("list").textContent = q ? "No entries match that search." : "No entries yet. Write your first page above.";
+}
+
+function open(d,a){
+  $("day").value=d; view=a; if(!db) me=a; render(); loadPage();
+  $("write").scrollIntoView();
+}
+
+async function refresh(){
+  if(!db){entries=store.get("entries")||[];return}
+  const {data,error}=await db.from("entries").select("*");
+  if(error) throw error;
+  entries=data;
+}
+
+$("save").onclick=async()=>{
+  const e={day:$("day").value,author:me,mood:$("mood").value,body:$("text").value.trim()};
+  if(!e.day.startsWith("2027-")) return $("status").textContent="Pick a date in 2027.";
+  if(!e.body) return $("status").textContent="Write something before saving.";
+  $("save").disabled=true;
+  try{
+    if(db){
+      const {error}=await db.from("entries").upsert(e,{onConflict:"day,author"});
+      if(error) throw error;
+      await refresh();
+    }else{
+      const next=entries.filter(x=>!(x.day===e.day&&x.author===me)).concat(e);
+      if(!store.set("entries",next)) throw new Error("this browser blocked storage");
+      entries=next;
+    }
+    try{localStorage.removeItem(draftKey())}catch{}
+    render(); $("status").textContent="Saved. A flower bloomed ✿";
+  }catch(err){$("status").textContent="Not saved: "+err.message+". Your draft is still here."}
+  $("save").disabled=false;
+};
+$("text").oninput=$("mood").onchange=()=>{store.set(draftKey(),{body:$("text").value,mood:$("mood").value});$("status").textContent="Draft kept on this device"};
+$("day").onchange=loadPage;
+$("search").oninput=render;
+$("export").onclick=()=>{
+  const a=el("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(entries,null,2)],{type:"application/json"}));
+  a.download="journal-2027-backup.json"; a.click();
+};
+
+async function start(){
+  const now=new Date();
+  $("day").value = now.getFullYear()===2027 ? now.toLocaleDateString("en-CA") : "2027-01-01";
+  try{
+    if(db){
+      const {data:{session}}=await db.auth.getSession();
+      $("login").hidden=!!session; $("app").style.display=session?"contents":"none";
+      if(!session) return;
+      me=view=session.user.email;
+      const {data,error}=await db.from("members").select("*").order("slot");
+      if(error) throw error;
+      people=data;
+    }
+    await refresh(); render(); loadPage();
+  }catch(err){$("status").textContent="Couldn’t load entries: "+err.message;$("save").disabled=true}
+}
+$("go").onclick=async()=>{
+  const {error}=await db.auth.signInWithPassword({email:$("email").value,password:$("pass").value});
+  if(error) alert(error.message); else start();
+};
+start();
+</script>
+</body>
+</html>
