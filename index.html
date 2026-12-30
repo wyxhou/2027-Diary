@@ -79,7 +79,7 @@ main,.icons{position:relative}
 <div id="who" class="row"></div></div></section>
 
 <section class="win" id="login" hidden><div class="bar" style="--c:var(--blue)">Log in <i>□×</i></div>
-<div class="body row"><input id="email" type="email" placeholder="Email" aria-label="Email"><input id="pass" type="password" placeholder="Password" aria-label="Password"><button id="go">Log in</button></div></section>
+<div class="body row"><input id="email" type="email" autocomplete="username" placeholder="Email" aria-label="Email"><input id="pass" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password"><label class="row"><input id="remember" type="checkbox" checked style="min-height:22px;width:22px"> Remember me</label><button id="go">Log in</button></div></section>
 
 <div id="app" style="display:contents">
 <section class="win" id="write"><div class="bar" style="--c:var(--gold)"><span id="pagename">Today’s page</span> <i>□×</i></div>
@@ -102,7 +102,7 @@ main,.icons{position:relative}
 <div class="body"><div class="row"><input id="search" type="search" placeholder="Search entries" aria-label="Search entries"><button id="export">Download backup</button></div><div id="list" style="margin-top:10px"></div></div></section>
 </div>
 </main>
-<footer class="task"><button data-go="write">♡ START</button><span id="daycount"></span></footer>
+<footer class="task"><button data-go="write">♡ START</button><button id="logout" hidden>Log out</button><span id="daycount"></span></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -111,7 +111,11 @@ const SUPABASE_URL = "https://ggpxpnciwynzjttloxqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_0i6ZatKZNAjtTg3Vtg0KHg_TvYh7Z-B";
 
 const $ = id => document.getElementById(id);
-const db = SUPABASE_URL && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+const db = SUPABASE_URL && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {auth:{storage:{
+  getItem:k=>localStorage.getItem(k) ?? sessionStorage.getItem(k),
+  setItem:(k,v)=>{const keep=localStorage.getItem("remember")!=="no"; (keep?localStorage:sessionStorage).setItem(k,v); (keep?sessionStorage:localStorage).removeItem(k)},
+  removeItem:k=>{localStorage.removeItem(k); sessionStorage.removeItem(k)}
+}}}) : null;
 let people = [{email:"me",name:"Me",slot:0},{email:"partner",name:"Partner",slot:1}];
 let me = "me", view = "me", entries = [];
 const store = {
@@ -235,7 +239,7 @@ async function start(){
   try{
     if(db){
       const {data:{session}}=await db.auth.getSession();
-      $("login").hidden=!!session; $("app").style.display=session?"contents":"none";
+      $("login").hidden=!!session; $("logout").hidden=!session; $("app").style.display=session?"contents":"none";
       if(!session) return;
       me=view=session.user.email;
       const {data,error}=await db.from("members").select("*").order("slot");
@@ -246,6 +250,7 @@ async function start(){
   }catch(err){$("status").textContent="Couldn’t load entries: "+err.message;$("save").disabled=true}
 }
 $("go").onclick=async()=>{
+  try{localStorage.setItem("remember",$("remember").checked?"yes":"no")}catch{}
   const {error}=await db.auth.signInWithPassword({email:$("email").value,password:$("pass").value});
   if(error) alert(error.message); else start();
 };
@@ -263,6 +268,8 @@ for(let n=0;n<10;n++){
   s.style.cssText=`left:${n*10+3}%;font-size:${12+n%3*6}px;animation-duration:${14+n%4*4}s;animation-delay:-${n*3}s`;
   document.body.append(s);
 }
+$("pass").onkeydown=e=>{if(e.key==="Enter")$("go").click()};
+$("logout").onclick=async()=>{await db.auth.signOut({scope:"local"}); location.reload()};
 start();
 </script>
 </body>
