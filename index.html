@@ -97,6 +97,7 @@ button[aria-pressed=true],#save,#go{background:var(--holo);color:#1b1036;font-we
 #media iframe.wide{aspect-ratio:16/9}#media a{color:var(--blue);overflow-wrap:anywhere}
 .pick{cursor:pointer;border:1px solid #a78bfa99;border-radius:12px;padding:8px 12px;background:#2a1a52aa}
 #link{flex:1;min-width:140px}
+.words{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 </style>
 </head>
 <body>
@@ -199,11 +200,34 @@ function embed(m){
 
 function showMedia(){
   const edit=!$("text").readOnly; $("adders").hidden=!edit;
-  $("media").replaceChildren(...media.map((m,i)=>{
-    const box=el("div"); box.append(embed(m));
-    if(edit){const x=el("button","Remove"); x.onclick=()=>{media.splice(i,1);showMedia();keep()}; box.append(x)}
+  $("text").hidden=!edit && media.length>0;
+  const used=new Set(), out=[];
+  const block=i=>{
+    used.add(i); const box=el("div"); box.append(embed(media[i]));
+    if(edit){box.append(el("small",`[media${i+1}] `));const x=el("button","Remove");x.onclick=()=>removeMedia(i);box.append(x)}
     return box;
-  }));
+  };
+  if(media.length){
+    $("text").value.split(/\[media(\d+)\]/).forEach((part,k)=>{
+      if(k%2){const i=part-1; if(media[i]&&!used.has(i)) out.push(block(i))}
+      else if(part.trim()) out.push(el("p",part.trim(),"words"));
+    });
+    media.forEach((m,i)=>{if(!used.has(i)) out.push(block(i))});
+    if(edit) out.unshift(el("small","Preview (move a [media] tag in your text to move that item)"));
+  }
+  $("media").replaceChildren(...out);
+}
+
+function removeMedia(i){
+  $("text").value=$("text").value.replace(/\[media(\d+)\]/g,(tag,n)=>n-1===i?"":n-1>i?`[media${n-1}]`:tag);
+  media.splice(i,1); showMedia(); keep();
+}
+
+function addMedia(item){
+  media.push(item);
+  const t=$("text"), a=t.selectionStart, before=t.value.slice(0,a), after=t.value.slice(a);
+  t.setRangeText(`${before&&!before.endsWith("\n")?"\n":""}[media${media.length}]${after.startsWith("\n")?"":"\n"}`,a,a,"end");
+  showMedia(); keep();
 }
 
 function loadPage(){
@@ -253,7 +277,7 @@ function render(){
   const rows=main.filter(e=>e.body.toLowerCase().includes(q)).sort((a,b)=>b.day.localeCompare(a.day));
   const card=e=>{
     const b=el("button",`${e.day}  ${e.mood}  ${person(e.author).name}`,"entry");
-    b.append(el("span",(e.media?.length?`📎${e.media.length} `:"")+e.body)); b.onclick=()=>open(e.day,e.author); return b;
+    b.append(el("span",(e.media?.length?`📎${e.media.length} `:"")+e.body.replace(/\[media\d+\]/g,""))); b.onclick=()=>open(e.day,e.author); return b;
   };
   $("list").replaceChildren(...rows.map(card));
   const pre=entries.filter(e=>e.day<"2027").sort((a,b)=>a.day.localeCompare(b.day));
@@ -298,11 +322,13 @@ $("save").onclick=async()=>{
   }catch(err){$("status").textContent="Not saved: "+err.message+". Your draft is still here."}
   $("save").disabled=false;
 };
-$("text").oninput=$("mood").onchange=keep;
+let wait;
+$("mood").onchange=keep;
+$("text").oninput=()=>{keep(); clearTimeout(wait); wait=setTimeout(showMedia,800)};
 $("addlink").onclick=()=>{
   const u=webUrl($("link").value.trim());
   if(!u) return $("status").textContent="Paste a full link starting with https://";
-  media.push({type:"link",url:u.href}); $("link").value=""; showMedia(); keep();
+  $("link").value=""; addMedia({type:"link",url:u.href});
 };
 $("file").onchange=async()=>{
   const files=[...$("file").files], key=draftKey(), start={body:$("text").value,mood:$("mood").value,media:[...media]}; $("file").value="";
@@ -315,7 +341,7 @@ $("file").onchange=async()=>{
     const {error}=await db.storage.from("media").upload(path,f);
     if(error){$("status").textContent="Upload failed: "+error.message;continue}
     const item={type:f.type.startsWith("video")?"video":"image",path};
-    if(draftKey()===key){media.push(item);showMedia();keep()}
+    if(draftKey()===key) addMedia(item);
     else{const d=store.get(key)||start; d.media=[...(d.media||[]),item]; store.set(key,d)}
   }
   $("save").disabled=false;
