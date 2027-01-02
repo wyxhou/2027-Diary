@@ -88,6 +88,15 @@ button[aria-pressed=true],#save,#go{background:var(--holo);color:#1b1036;font-we
 .scene{opacity:.5;height:60vh;filter:drop-shadow(0 0 4px #c084fc)}
 .heart{color:#e9d5ff;text-shadow:0 0 10px #c084fc}
 @keyframes shine{to{background-position:-200% 0}}
+.plots{grid-template-columns:repeat(auto-fill,minmax(34px,1fr))}
+.plot{height:44px}.plot svg{height:100%}
+.key{display:inline-flex;align-items:center;gap:4px;margin-right:8px}.key svg{width:22px;height:26px}
+#media{display:grid;gap:10px;margin-bottom:10px}
+#media img,#media video,#media iframe{max-width:100%;width:100%;border:0;border-radius:12px}
+#media img,#media video{max-height:420px;object-fit:contain}
+#media iframe.wide{aspect-ratio:16/9}#media a{color:var(--blue);overflow-wrap:anywhere}
+.pick{cursor:pointer;border:1px solid #a78bfa99;border-radius:12px;padding:8px 12px;background:#2a1a52aa}
+#link{flex:1;min-width:140px}
 </style>
 </head>
 <body>
@@ -109,7 +118,10 @@ button[aria-pressed=true],#save,#go{background:var(--holo);color:#1b1036;font-we
 <div class="row"><input id="day" type="date" min="2027-01-01" max="2027-12-31" aria-label="Date">
 <select id="mood" aria-label="Mood"><option>🌸 soft</option><option>☀️ happy</option><option>🌙 sleepy</option><option>🌧️ low</option><option>⚡ busy</option><option>💗 loved</option></select></div>
 <textarea id="text" placeholder="Offload your brain here…" aria-label="Journal entry"></textarea>
-<div class="row"><button id="save">Save entry</button><span id="status" role="status"></span></div>
+<div id="media"></div>
+<div id="adders" class="row"><label class="pick">📷 Photo / video<input id="file" type="file" accept="image/*,video/*" multiple hidden></label>
+<input id="link" type="url" placeholder="Paste a link" aria-label="Link to embed"><button id="addlink">Embed</button></div>
+<div class="row" style="margin-top:10px"><button id="save">Save entry</button><span id="status" role="status"></span></div>
 </div></section>
 
 <section class="win" id="stats"><div class="bar">our-stats <i></i></div><div class="body" id="meters"></div></section>
@@ -149,12 +161,50 @@ const find = (d,a) => entries.find(e=>e.day===d && e.author===a);
 const person = a => people.find(p=>p.email===a) || {name:a,slot:0};
 const draftKey = () => "draft:"+view+":"+$("day").value;
 
-function flower(c){
-  return `<svg viewBox="0 0 8 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#7ccf8a" d="M3 6h2v4H3zM1 8h2v1H1z"/><path fill="${c}" d="M3 0h2v2H3zM1 2h2v2H1zM5 2h2v2H5zM3 4h2v2H3z"/><path fill="#fff3b0" d="M3 2h2v2H3z"/></svg>`;
+// 0 = purple iris, 1 = blue blossom, 2 = golden rose
+const FLOWERS=[
+ ["....aaa....|...acaaa...|.b..aaa..b.|baa.aba.aab|acaababaaca|.baabybaab.|..bbaaabb..|.....g.....|..l..g.....|..ll.g..l..|...l.g.ll..|...llgll...|.....g.....",{a:"#a855f7",b:"#6b21a8",c:"#e9d5ff",y:"#fde047"}],
+ ["...aa.aa...|..acaaaca..|.aacabacaa.|aaaabybaaaa|acabyyybaca|.aaabybaaa.|..acabaca..|..aaa.aaa..|.....g.....|.ll..g.....|.llllg..ll.|...llglll..|.....g.....",{a:"#38bdf8",b:"#1d4ed8",c:"#cffafe",y:"#ffffff"}],
+ ["...bbbbb...|..baaaaab..|.baccccaab.|.acbbbbcaa.|.acbaacbca.|.acbccabca.|.baabbacab.|..baaaaab..|...bbbbb...|.....g.....|llll.g.llll|.llllgllll.|.....g.....",{a:"#fbbf24",b:"#b45309",c:"#fef3c7"}]
+];
+function flower(i){
+  const [map,c]=FLOWERS[i], col={...c,g:"#4d9e3a",l:"#86d45f"};
+  const px=map.split("|").map((row,y)=>[...row].map((k,x)=>k==="."?"":`<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${col[k]}"/>`).join("")).join("");
+  return `<svg viewBox="0 0 11 13" shape-rendering="crispEdges" aria-hidden="true">${px}</svg>`;
 }
-const colors = ["#f2a7c8","#9fd4ea","#ffd97a"];
 
 const started = () => new Date().getFullYear()>=2027;
+
+let media=[], uid="";
+const keep=()=>{store.set(draftKey(),{body:$("text").value,mood:$("mood").value,media});$("status").textContent="Draft kept on this device"};
+const webUrl=s=>{try{const u=new URL(s);return /^https?:$/.test(u.protocol)?u:null}catch{return null}};
+
+function embed(m){
+  if(m.path){
+    const node=el(m.type==="video"?"video":"img"); node.controls=true; node.playsInline=true; node.alt="Attached photo";
+    db?.storage.from("media").createSignedUrl(m.path,3600).then(({data})=>{if(data)node.src=data.signedUrl});
+    return node;
+  }
+  const u=webUrl(m.url); if(!u) return el("span","Unsupported link");
+  const s=u.href, yt=s.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/))([\w-]{11})/), sp=s.match(/open\.spotify\.com\/(?:intl-\w+\/)?(track|album|playlist|episode)\/(\w+)/), vm=s.match(/vimeo\.com\/(\d+)/);
+  const frame=(src,wide)=>{const f=el("iframe",null,wide?"wide":""); f.src=src; f.title="Embedded media"; f.allow="encrypted-media; fullscreen; picture-in-picture"; f.referrerPolicy="strict-origin-when-cross-origin"; if(!wide)f.height=152; return f};
+  if(yt) return frame("https://www.youtube-nocookie.com/embed/"+yt[1],true);
+  if(vm) return frame("https://player.vimeo.com/video/"+vm[1],true);
+  if(sp) return frame(`https://open.spotify.com/embed/${sp[1]}/${sp[2]}`);
+  const tag=/\.(png|jpe?g|gif|webp)$/i.test(u.pathname)?"img":/\.(mp4|webm|mov)$/i.test(u.pathname)?"video":/\.(mp3|wav|m4a)$/i.test(u.pathname)?"audio":"a";
+  const node=el(tag,tag==="a"?"🔗 "+s:null);
+  if(tag==="a"){node.href=s;node.target="_blank";node.rel="noopener noreferrer"}else{node.src=s;node.controls=true;node.alt="Linked image"}
+  return node;
+}
+
+function showMedia(){
+  const edit=!$("text").readOnly; $("adders").hidden=!edit;
+  $("media").replaceChildren(...media.map((m,i)=>{
+    const box=el("div"); box.append(embed(m));
+    if(edit){const x=el("button","Remove"); x.onclick=()=>{media.splice(i,1);showMedia();keep()}; box.append(x)}
+    return box;
+  }));
+}
 
 function loadPage(){
   const d=$("day").value, saved=find(d,view), draft=view===me?store.get(draftKey()):null;
@@ -163,6 +213,7 @@ function loadPage(){
   const early=d<"2027-01-01", mine = view===me && !(early && started());
   $("pagename").textContent = early ? "Prologue page" : "Today’s page";
   $("text").readOnly=!mine; $("mood").disabled=!mine; $("save").hidden=!mine;
+  media=[...(draft?.media ?? saved?.media ?? [])]; showMedia();
   $("status").textContent = draft ? "Unsaved draft restored" : saved ? "Saved page" : "Blank page";
 }
 
@@ -181,7 +232,7 @@ function render(){
     const b=el("button",p.name+"’s pages"); b.setAttribute("aria-pressed",p.email===view);
     b.onclick=()=>{view=p.email; if(!db) me=view; render(); loadPage()}; return b;
   }));
-  $("legend").textContent = `Pink: ${people[0].name}. Blue: ${people[1]?.name ?? "partner"}. Gold: both.`;
+  $("legend").replaceChildren(...[people[0].name,people[1]?.name??"Partner","Both"].map((name,i)=>{const s=el("span",null,"key"); s.innerHTML=flower(i); s.append(name); return s}));
   const main=entries.filter(e=>e.day>="2027");
   const days = new Set(main.map(e=>e.day));
   $("count").textContent = `${days.size} of 365 days have bloomed`;
@@ -191,7 +242,7 @@ function render(){
     for(let n=1;n<=new Date(2027,m+1,0).getDate();n++){
       const d=`2027-${String(m+1).padStart(2,"0")}-${String(n).padStart(2,"0")}`;
       const got=entries.filter(e=>e.day===d), b=el("button",null,"plot");
-      if(got.length) b.innerHTML=flower(colors[got.length>1?2:person(got[0].author).slot]);
+      if(got.length) b.innerHTML=flower(got.length>1?2:person(got[0].author).slot);
       b.title=b.ariaLabel=d+(got.length?", filled":", empty");
       b.onclick=()=>open(d, got.find(e=>e.author===view)||!got.length ? view : got[0].author);
       plots.append(b);
@@ -202,7 +253,7 @@ function render(){
   const rows=main.filter(e=>e.body.toLowerCase().includes(q)).sort((a,b)=>b.day.localeCompare(a.day));
   const card=e=>{
     const b=el("button",`${e.day}  ${e.mood}  ${person(e.author).name}`,"entry");
-    b.append(el("span",e.body)); b.onclick=()=>open(e.day,e.author); return b;
+    b.append(el("span",(e.media?.length?`📎${e.media.length} `:"")+e.body)); b.onclick=()=>open(e.day,e.author); return b;
   };
   $("list").replaceChildren(...rows.map(card));
   const pre=entries.filter(e=>e.day<"2027").sort((a,b)=>a.day.localeCompare(b.day));
@@ -225,9 +276,10 @@ async function refresh(){
 }
 
 $("save").onclick=async()=>{
-  const e={day:$("day").value,author:me,mood:$("mood").value,body:$("text").value.trim()};
+  const e={day:$("day").value,author:me,mood:$("mood").value,body:$("text").value.trim(),media:[...media]};
+  const before=find(e.day,me)?.media??[];
   if(!e.day || e.day<$("day").min || e.day>$("day").max) return $("status").textContent="Pick a date between "+$("day").min+" and "+$("day").max+".";
-  if(!e.body) return $("status").textContent="Write something before saving.";
+  if(!e.body && !e.media.length) return $("status").textContent="Write something before saving.";
   $("save").disabled=true;
   try{
     if(db){
@@ -239,12 +291,35 @@ $("save").onclick=async()=>{
       if(!store.set("entries",next)) throw new Error("this browser blocked storage");
       entries=next;
     }
-    try{localStorage.removeItem(draftKey())}catch{}
+    try{localStorage.removeItem("draft:"+me+":"+e.day)}catch{}
+    const gone=before.filter(m=>m.path&&!e.media.some(n=>n.path===m.path)).map(m=>m.path);
+    if(db&&gone.length) await db.storage.from("media").remove(gone);
     render(); $("status").textContent="Saved. A flower bloomed ✿";
   }catch(err){$("status").textContent="Not saved: "+err.message+". Your draft is still here."}
   $("save").disabled=false;
 };
-$("text").oninput=$("mood").onchange=()=>{store.set(draftKey(),{body:$("text").value,mood:$("mood").value});$("status").textContent="Draft kept on this device"};
+$("text").oninput=$("mood").onchange=keep;
+$("addlink").onclick=()=>{
+  const u=webUrl($("link").value.trim());
+  if(!u) return $("status").textContent="Paste a full link starting with https://";
+  media.push({type:"link",url:u.href}); $("link").value=""; showMedia(); keep();
+};
+$("file").onchange=async()=>{
+  const files=[...$("file").files], key=draftKey(), start={body:$("text").value,mood:$("mood").value,media:[...media]}; $("file").value="";
+  if(!db) return $("status").textContent="Uploads need the Supabase setup.";
+  $("save").disabled=true;
+  for(const f of files){
+    if(f.size>50*1024*1024){$("status").textContent=f.name+" is over 50 MB. Share it as a link instead.";continue}
+    $("status").textContent="Uploading "+f.name+"…";
+    const path=`${uid}/${crypto.randomUUID()}.${f.name.split(".").pop().toLowerCase()}`;
+    const {error}=await db.storage.from("media").upload(path,f);
+    if(error){$("status").textContent="Upload failed: "+error.message;continue}
+    const item={type:f.type.startsWith("video")?"video":"image",path};
+    if(draftKey()===key){media.push(item);showMedia();keep()}
+    else{const d=store.get(key)||start; d.media=[...(d.media||[]),item]; store.set(key,d)}
+  }
+  $("save").disabled=false;
+};
 $("day").onchange=loadPage;
 $("search").oninput=render;
 $("export").onclick=()=>{
@@ -263,7 +338,7 @@ async function start(){
       const {data:{session}}=await db.auth.getSession();
       $("login").hidden=!!session; $("logout").hidden=!session; $("app").style.display=session?"contents":"none";
       if(!session) return;
-      me=view=session.user.email;
+      me=view=session.user.email; uid=session.user.id;
       const {data,error}=await db.from("members").select("*").order("slot");
       if(error) throw error;
       people=data;
